@@ -1,18 +1,9 @@
 import { useState, useEffect } from "react";
 import { checkResponse } from "../api";
 
-const btn = (bg, color = "#fff") => ({
-  marginRight: "10px",
-  padding: "8px 12px",
-  backgroundColor: bg,
-  color,
-  border: "none",
-  borderRadius: "4px",
-  cursor: "pointer",
-});
-
 function PostDetail({ selectedPost, member, onBack, onDelete, onUpdate }) {
   const [isEditing, setIsEditing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [editTitle, setEditTitle] = useState(selectedPost.title);
   const [editContent, setEditContent] = useState(selectedPost.content);
 
@@ -68,29 +59,21 @@ function PostDetail({ selectedPost, member, onBack, onDelete, onUpdate }) {
   };
 
   return (
-    <div
-      style={{
-        marginBottom: "30px",
-        padding: "20px",
-        border: "1px solid #007bff",
-        borderRadius: "5px",
-        backgroundColor: "#e7f1ff",
-      }}
+    <article className="post-detail"
     >
-      <h3>{isEditing ? "✏️ 게시글 수정" : "📖 게시글 상세 보기"}</h3>
+      <h3>{isEditing ? "게시글 수정" : "게시글 상세 보기"}</h3>
 
       <p>
         <strong>번호:</strong> {selectedPost.id}
       </p>
 
-      <div style={{ marginBottom: "10px" }}>
+      <div>
         <strong>제목: </strong>
         {isEditing ? (
           <input
             type="text"
             value={editTitle}
             onChange={(e) => setEditTitle(e.target.value)}
-            style={{ width: "100%", padding: "6px", marginTop: "5px" }}
           />
         ) : (
           <span>{selectedPost.title}</span>
@@ -111,18 +94,12 @@ function PostDetail({ selectedPost, member, onBack, onDelete, onUpdate }) {
       </p>
       <hr />
 
-      <div style={{ marginBottom: "15px", whiteSpace: "pre-wrap" }}>
+      <div className="post-content">
         <strong>내용:</strong>
         {isEditing ? (
           <textarea
             value={editContent}
             onChange={(e) => setEditContent(e.target.value)}
-            style={{
-              width: "100%",
-              height: "100px",
-              padding: "6px",
-              marginTop: "5px",
-            }}
           />
         ) : (
           <p>{selectedPost.content}</p>
@@ -133,11 +110,19 @@ function PostDetail({ selectedPost, member, onBack, onDelete, onUpdate }) {
       {isEditing ? (
         <>
           <button
-            onClick={() => {
-              onUpdate(selectedPost.id, editTitle, editContent);
-              setIsEditing(false);
+            disabled={isSaving}
+            onClick={async () => {
+              setIsSaving(true);
+              try {
+                await onUpdate(selectedPost.id, editTitle, editContent);
+                setIsEditing(false);
+              } catch (error) {
+                alert(error.message);
+              } finally {
+                setIsSaving(false);
+              }
             }}
-            style={btn("#28a745")}
+            className="primary"
           >
             수정 완료
           </button>
@@ -147,7 +132,7 @@ function PostDetail({ selectedPost, member, onBack, onDelete, onUpdate }) {
               setEditContent(selectedPost.content);
               setIsEditing(false);
             }}
-            style={btn("#6c757d")}
+            disabled={isSaving}
           >
             취소
           </button>
@@ -157,45 +142,43 @@ function PostDetail({ selectedPost, member, onBack, onDelete, onUpdate }) {
           {/* ★ 내 글일 때만 수정/삭제 버튼 표시 */}
           {isMyPost && (
             <>
-              <button onClick={() => setIsEditing(true)} style={btn("#ffc107", "#000")}>
+              <button onClick={() => setIsEditing(true)}>
                 수정하기
               </button>
-              <button onClick={() => onDelete(selectedPost.id)} style={btn("#dc3545")}>
+              <button onClick={() => onDelete(selectedPost.id)} className="danger">
                 삭제하기
               </button>
             </>
           )}
-          <button onClick={onBack} style={btn("#6c757d")}>
+          <button onClick={onBack}>
             목록으로
           </button>
         </>
       )}
 
       {/* 💬 댓글 영역 */}
-      <hr style={{ margin: "20px 0" }} />
-      <h4>💬 댓글</h4>
+      <hr />
+      <h4>댓글</h4>
 
       {/* ★ 로그인했을 때만 댓글 작성 폼 표시 */}
       {member ? (
-        <form onSubmit={handleCommentSubmit} style={{ marginBottom: "15px" }}>
-          <div style={{ display: "flex", gap: "10px" }}>
+        <form onSubmit={handleCommentSubmit}>
+          <div className="comment-input">
             <input
               type="text"
               placeholder={`${member.nickname}(으)로 댓글 작성`}
               value={commentContent}
               onChange={(e) => setCommentContent(e.target.value)}
-              style={{ padding: "6px", flex: "1" }}
             />
             <button
-              type="submit"
-              style={{ ...btn("#007bff"), marginRight: 0, padding: "6px 12px" }}
+              type="submit" className="primary"
             >
               댓글 등록
             </button>
           </div>
         </form>
       ) : (
-        <p style={{ color: "#666", fontSize: "14px" }}>
+        <p className="muted">
           댓글을 작성하려면 로그인해주세요.
         </p>
       )}
@@ -205,19 +188,11 @@ function PostDetail({ selectedPost, member, onBack, onDelete, onUpdate }) {
         {comments.length > 0 ? (
           comments.map((comment) => (
             <div
-              key={comment.id}
-              style={{
-                padding: "10px",
-                backgroundColor: "#fff",
-                border: "1px solid #ddd",
-                borderRadius: "4px",
-                marginBottom: "8px",
-              }}
+              key={comment.id} className="comment"
             >
-              <div style={{ display: "flex", alignItems: "center" }}>
+              <div className="comment-meta">
                 <strong>{comment.author}</strong>
                 <span
-                  style={{ fontSize: "12px", color: "#666", marginLeft: "10px" }}
                 >
                   {comment.createdAt
                     ? comment.createdAt.replace("T", " ").substring(0, 19)
@@ -227,30 +202,23 @@ function PostDetail({ selectedPost, member, onBack, onDelete, onUpdate }) {
                 {member && member.id === comment.memberId && (
                   <button
                     onClick={() => handleCommentDelete(comment.id)}
-                    style={{
-                      ...btn("#dc3545"),
-                      marginLeft: "auto",
-                      marginRight: 0,
-                      padding: "2px 6px",
-                      fontSize: "11px",
-                    }}
                   >
                     삭제
                   </button>
                 )}
               </div>
-              <p style={{ margin: "5px 0 0 0", whiteSpace: "pre-wrap" }}>
+              <p>
                 {comment.content}
               </p>
             </div>
           ))
         ) : (
-          <p style={{ color: "#666", fontSize: "14px" }}>
+          <p className="muted">
             작성된 댓글이 없습니다.
           </p>
         )}
       </div>
-    </div>
+    </article>
   );
 }
 

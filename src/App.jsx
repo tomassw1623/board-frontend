@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import "./App.css";
 import PostForm from "./components/PostForm";
 import PostList from "./components/PostList";
@@ -11,20 +11,25 @@ function App() {
   const [totalPages, setTotalPages] = useState(1);
   const [currentPage, setCurrentPage] = useState(1);
   const [keyword, setKeyword] = useState("");
+  const [listVersion, setListVersion] = useState(0);
 
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [selectedPost, setSelectedPost] = useState(null);
   const [member, setMember] = useState(null); // 로그인한 회원 (없으면 null)
 
+  const latestListRequest = useRef(0);
+
   // 게시글 목록 불러오기 (검색어와 페이지 번호 반영)
   const fetchPosts = (page = 1, searchKeyword = "") => {
+    const requestId = ++latestListRequest.current;
     fetch(
       `http://localhost:8080/api/posts?page=${page}&keyword=${encodeURIComponent(searchKeyword)}`,
     )
       .then(checkResponse)
       .then((response) => response.json())
       .then((data) => {
+        if (requestId !== latestListRequest.current) return;
         setPosts(data.posts || []);
         setTotalPages(data.totalPages || 1);
         setCurrentPage(data.currentPage || 1);
@@ -34,7 +39,10 @@ function App() {
 
   useEffect(() => {
     fetchPosts(currentPage, keyword);
-  }, [currentPage, keyword]);
+    return () => {
+      latestListRequest.current += 1;
+    };
+  }, [currentPage, keyword, listVersion]);
 
   // 페이지를 열 때 이미 로그인된 상태인지 확인
   useEffect(() => {
@@ -55,7 +63,7 @@ function App() {
       .then((data) => setSelectedPost(data))
       .catch((error) => {
         alert(error.message);
-        fetchPosts(currentPage, keyword);
+        setListVersion((version) => version + 1);
       });
   };
 
@@ -78,7 +86,7 @@ function App() {
         setTitle("");
         setContent("");
         setCurrentPage(1);
-        fetchPosts(1, keyword);
+        setListVersion((version) => version + 1);
       })
       .catch((error) => alert(error.message));
   };
@@ -93,7 +101,7 @@ function App() {
         .then(checkResponse)
         .then(() => {
           setSelectedPost(null);
-          fetchPosts(currentPage, keyword);
+          setListVersion((version) => version + 1);
         })
         .catch((error) => alert(error.message));
     }
@@ -101,7 +109,7 @@ function App() {
 
   // 글 수정 완료 (PUT)
   const handleUpdate = (id, editTitle, editContent) => {
-    fetch(`http://localhost:8080/api/posts/${id}`, {
+    return fetch(`http://localhost:8080/api/posts/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       credentials: "include", // ★
@@ -111,9 +119,8 @@ function App() {
       .then((response) => response.json())
       .then((updated) => {
         setSelectedPost(updated);
-        fetchPosts(currentPage, keyword);
-      })
-      .catch((error) => alert(error.message));
+        setListVersion((version) => version + 1);
+      });
   };
 
   const handleSearch = (searchKeyword) => {
@@ -126,23 +133,22 @@ function App() {
   };
 
   return (
-    <div
-      style={{
-        padding: "20px",
-        fontFamily: "Arial",
-        maxWidth: "800px",
-        margin: "0 auto",
-      }}
-    >
-      <h2>📌 게시판 프로젝트 (검색 & 페이징)</h2>
+    <main className="board-shell">
+      <header className="board-header">
+        <h1>게시판</h1>
+        {member && (
+          <div className="member-bar">
+            <strong>{member.nickname}</strong>
+            <button onClick={handleLogout}>로그아웃</button>
+          </div>
+        )}
+      </header>
 
-      {member ? (
-        <div style={{ marginBottom: "20px" }}>
-          <strong>{member.nickname}</strong>님 환영합니다.{" "}
-          <button onClick={handleLogout}>로그아웃</button>
-        </div>
-      ) : (
-        <AuthForm onLogin={setMember} />
+      {!member && (
+        <details className="board-fold">
+          <summary>로그인 · 회원가입</summary>
+          <AuthForm onLogin={setMember} />
+        </details>
       )}
 
       {selectedPost ? (
@@ -151,7 +157,7 @@ function App() {
           member={member} // ★ 추가
           onBack={() => {
             setSelectedPost(null);
-            fetchPosts(currentPage, keyword);
+            setListVersion((version) => version + 1);
           }}
           onDelete={handleDelete}
           onUpdate={handleUpdate}
@@ -160,13 +166,16 @@ function App() {
         <>
           {/* ★ 로그인했을 때만 글쓰기 폼 표시 */}
           {member && (
-            <PostForm
+            <details className="board-fold">
+              <summary>글쓰기</summary>
+              <PostForm
               title={title}
               setTitle={setTitle}
               content={content}
               setContent={setContent}
               onSubmit={handleSubmit}
             />
+            </details>
           )}
           <PostList
             posts={posts}
@@ -178,7 +187,7 @@ function App() {
           />
         </>
       )}
-    </div>
+    </main>
   );
 }
 
